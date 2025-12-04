@@ -3,6 +3,7 @@
     <div class="glass-header">
       <div class="drag-handle">Markdown Note</div>
       <div class="controls">
+        <button @click="clearCompletedTasks" title="Limpar tarefas concluídas" class="clear-btn">🗑️ Limpar</button>
         <button @click="toggleEditMode" :title="isEditing ? 'Visualizar' : 'Editor Markdown (Avançado)'" class="edit-btn">
           {{ isEditing ? '👁️' : '📝' }}
         </button>
@@ -38,6 +39,8 @@
         v-else 
         class="markdown-view" 
         v-html="renderedMarkdown"
+        @click="handleMarkdownClick"
+        @dblclick="handleMarkdownDblClick"
       ></div>
     </div>
   </div>
@@ -69,7 +72,8 @@ export default {
       isEditing: false,
       quickAddText: '',
       editingTaskIndex: -1,
-      noteContent: "# Minhas Tarefas\n\n- [ ] Revisar processo X\n- [ ] Ligar para cliente\n- [x] Café tomado\n\n> Notas rápidas aqui..."
+      noteContent: "", // Conteúdo inicial vazio
+      saveTimeout: null
     };
   },
   computed: {
@@ -86,6 +90,7 @@ export default {
         const isChecked = p1.toLowerCase() === 'x';
         const symbol = isChecked ? '☑' : '☐';
         const className = isChecked ? 'check-box checked' : 'check-box';
+        const dataChecked = isChecked ? 'true' : 'false';
         const currentIndex = checkboxIndex++;
         
         // Se for a linha sendo editada, renderiza INPUT
@@ -102,24 +107,47 @@ export default {
             onblur="window.saveInlineTask(${currentIndex}, this.value)" 
             onkeyup="if(event.key==='Enter') this.blur(); if(event.key==='Escape') window.cancelInlineEdit()"
           >`;
-          return `<span class="${className}" data-index="${currentIndex}" onclick="window.toggleCheckbox(${currentIndex})">${symbol}</span> ${inputHtml}`;
+          return `<span class="${className}" data-index="${currentIndex}" data-checked="${dataChecked}">${symbol}</span> ${inputHtml}`;
         }
         
         // Se não, renderiza SPAN normal
-        const textHtml = `<span class="task-text" ondblclick="window.editTask(${currentIndex})">${p2}</span>`;
-        return `<span class="${className}" data-index="${currentIndex}" onclick="window.toggleCheckbox(${currentIndex})">${symbol}</span> ${textHtml}`;
+        const textClass = isChecked ? 'task-text completed' : 'task-text';
+        
+        const textHtml = `<span class="${textClass}" data-index="${currentIndex}">${p2}</span>`;
+        return `<span class="${className}" data-index="${currentIndex}" data-checked="${dataChecked}">${symbol}</span> ${textHtml}`;
       });
       
       return html;
     }
   },
   watch: {
-    // Persistência automática simples via localStorage
-    noteContent(newVal) {
-      localStorage.setItem('glassnote_content', newVal);
+    noteContent() {
+      // Debounce para salvar
+      if (this.saveTimeout) clearTimeout(this.saveTimeout);
+      this.saveTimeout = setTimeout(() => {
+        this.saveData();
+      }, 500);
     }
   },
   methods: {
+    handleMarkdownClick(event) {
+      const target = event.target;
+      if (target.classList.contains('check-box')) {
+        const index = parseInt(target.getAttribute('data-index'), 10);
+        if (!isNaN(index)) {
+          this.toggleCheckbox(index);
+        }
+      }
+    },
+    handleMarkdownDblClick(event) {
+      const target = event.target;
+      if (target.classList.contains('task-text')) {
+        const index = parseInt(target.getAttribute('data-index'), 10);
+        if (!isNaN(index)) {
+          this.openTaskEditor(index);
+        }
+      }
+    },
     minimize() {
       ipcRenderer.send('app-minimize');
     },
@@ -132,6 +160,9 @@ export default {
         this.$nextTick(() => {
           if (this.$refs.editor) this.$refs.editor.focus();
         });
+      } else {
+        // Ao sair do modo de edição, salva imediatamente
+        this.saveData();
       }
     },
     convertToTasks() {
@@ -145,7 +176,7 @@ export default {
       const newTasks = items.map(item => `- [ ] ${item.toUpperCase()}`).join('\n');
       
       // Adiciona ao final do conteúdo existente
-      this.noteContent += `\n\n${newTasks}`;
+      this.noteContent += (this.noteContent ? `\n\n${newTasks}` : `${newTasks}`);
       this.quickAddText = ''; // Limpa o input
     },
     toggleCheckbox(index) {
@@ -168,6 +199,7 @@ export default {
         }
       }
       this.noteContent = lines.join('\n');
+      this.saveData(); // Salva imediatamente ao clicar
     },
     openTaskEditor(index) {
       this.editingTaskIndex = index;
@@ -202,17 +234,42 @@ export default {
       
       this.noteContent = lines.join('\n');
       this.editingTaskIndex = -1;
+      this.saveData();
     },
     cancelInlineEdit() {
       this.editingTaskIndex = -1;
+    },
+    saveData() {
+      ipcRenderer.send('save-data', this.noteContent);
+    },
+    loadData() {
+      ipcRenderer.send('load-data');
+    },
+    clearCompletedTasks() {
+      // Remove linhas que contêm "- [x]"
+      const lines = this.noteContent.split(/\r?\n/);
+      const filteredLines = lines.filter(line => !line.match(/^\s*-\s*\[x\]/i));
+      
+      // Feedback visual simples
+      const removedCount = lines.length - filteredLines.length;
+      if (removedCount > 0) {
+        console.log(`${removedCount} tarefas concluídas removidas.`);
+      }
+      
+      this.noteContent = filteredLines.join('\n');
+      this.saveData();
     }
   },
   mounted() {
-    // Carrega conteúdo salvo
-    const saved = localStorage.getItem('glassnote_content');
-    if (saved) {
-      this.noteContent = saved;
-    }
+    // IMPORTANTE: Configura o listener ANTES de carregar os dados para evitar race condition
+    ipcRenderer.on('data-loaded', (event, content) => {
+      if (content) {
+        this.noteContent = content;
+      }
+    });
+
+    // Agora carrega os dados
+    this.loadData();
 
     // Expor métodos para o escopo global (necessário para eventos inline no HTML gerado)
     window.toggleCheckbox = this.toggleCheckbox;
@@ -290,6 +347,20 @@ body, html {
 
 .controls button.edit-btn {
   font-size: 14px;
+}
+
+.controls button.clear-btn {
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  padding: 2px 8px;
+  margin-right: 8px;
+  transition: background 0.2s;
+}
+
+.controls button.clear-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
 }
 
 /* CONTENT AREA */
@@ -373,6 +444,26 @@ body, html {
   color: #00E676; /* Verde neon quando marcado */
 }
 
+/* TASK TEXT */
+.task-text {
+  cursor: text;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background 0.2s, color 0.2s, opacity 0.2s;
+  flex: 1; /* Ocupa o resto da linha */
+}
+
+.task-text:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* TAREFAS CONCLUÍDAS */
+.task-text.completed {
+  text-decoration: line-through;
+  color: rgba(200, 200, 200, 0.5);
+  opacity: 0.6;
+}
+
 /* Scrollbar Customizada */
 ::-webkit-scrollbar {
   width: 6px;
@@ -445,19 +536,6 @@ body, html {
 
 .add-tasks-btn:active {
   transform: scale(0.98);
-}
-
-/* TASK TEXT */
-.task-text {
-  cursor: text;
-  padding: 2px 6px;
-  border-radius: 4px;
-  transition: background 0.2s;
-  flex: 1; /* Ocupa o resto da linha */
-}
-
-.task-text:hover {
-  background: rgba(255, 255, 255, 0.08);
 }
 
 /* INLINE TASK EDITOR */

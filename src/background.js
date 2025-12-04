@@ -1,17 +1,27 @@
 'use strict';
-import { app, protocol, BrowserWindow, ipcMain } from 'electron';
+import { app, protocol, BrowserWindow, ipcMain, screen } from 'electron';
 import { createProtocol } from 'vue-cli-plugin-electron-builder/lib';
+import fs from 'fs';
+import path from 'path';
 
 const isDevelopment = process.env.NODE_ENV !== 'production';
 let win;
 
+// Caminho do arquivo de dados: %APPDATA%/GlassNote/data.json
+const DATA_FILE = path.join(app.getPath('userData'), 'data.json');
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { secure: true } }]);
 
 function createWindow() {
+  const { width } = screen.getPrimaryDisplay().workAreaSize;
+  const windowWidth = 360;
+  const windowHeight = 600;
+
   win = new BrowserWindow({
-    width: 320,
-    height: 400,
-    center: true,
+    width: windowWidth,
+    height: windowHeight,
+    x: width - windowWidth - 30, // 30px da borda direita
+    y: 30, // 30px do topo
     frame: false,
     transparent: true,
     vibrancy: 'dark',
@@ -37,8 +47,34 @@ function createWindow() {
   });
 }
 
+// IPC Handlers
 ipcMain.on('app-close', () => app.quit());
 ipcMain.on('app-minimize', () => win.minimize());
+
+// Persistência via Sistema de Arquivos
+ipcMain.on('save-data', (event, content) => {
+  try {
+    fs.writeFileSync(DATA_FILE, JSON.stringify({ content }));
+    // console.log('Dados salvos em:', DATA_FILE);
+  } catch (e) {
+    console.error('Erro ao salvar dados:', e);
+  }
+});
+
+ipcMain.on('load-data', (event) => {
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const data = fs.readFileSync(DATA_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      event.reply('data-loaded', parsed.content || '');
+    } else {
+      event.reply('data-loaded', '');
+    }
+  } catch (e) {
+    console.error('Erro ao carregar dados:', e);
+    event.reply('data-loaded', '');
+  }
+});
 
 app.on('ready', createWindow);
 

@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.0.1] - 2025-12-03 - "Persistence Fix"
+
+### 🐛 Corrigido (CRÍTICO)
+
+- **Persistência de dados:** Migração completa de `localStorage` para sistema de arquivos via IPC
+  - Dados agora salvos em `%APPDATA%/GlassNote/data.json`
+  - Correção de bug crítico que causava perda total de dados ao fechar o app
+  - Implementação completa dos métodos `saveData()` e `loadData()` via Electron IPC
+  - Correção de race condition no carregamento de dados ao inicializar o app
+- **Event handling:** Refatoração de eventos inline para delegação via `@click` e `@dblclick`
+  - Correção de checkboxes que não respondiam a cliques
+
+### ✨ Adicionado
+
+- **Posicionamento da janela:** App agora inicia no canto superior direito da tela (30px de margem)
+- **Dimensões otimizadas:** Janela redimensionada para 360x600px
+- **Botão "Limpar":** Novo botão no header para remover tarefas concluídas manualmente
+- **Feedback visual melhorado:** Tarefas concluídas agora aparecem riscadas com opacidade reduzida
+
+### 🔧 Técnico
+
+- Remoção completa de código `localStorage` obsoleto
+- Handlers IPC (`save-data`, `load-data`) implementados em `background.js`
+- Listener `data-loaded` configurado antes do carregamento para evitar race conditions
+- Limpeza de arquivos temporários (logs de build e screenshots legados)
+
+### 📋 Notas
+
+Esta é uma versão **crítica de correção**. Recomenda-se atualizar imediatamente se estiver usando v1.0.0, pois resolve perda de dados.
+
+---
+
 ## [1.0.0] - 2025-12-03 - "MVP Release"
 
 ### ✨ Adicionado

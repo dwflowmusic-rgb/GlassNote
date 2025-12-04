@@ -7,7 +7,7 @@ GlassNote é um aplicativo de notas minimalista e translúcido para desktop, pro
 - **Visual Translúcido**: Interface moderna com efeito de vidro que se mistura ao seu papel de parede.
 - **Markdown com Edição Inline**: Escreva em Markdown, visualize formatado e edite tarefas diretamente no texto.
 - **Quick Add**: Adicione múltiplas tarefas rapidamente colando listas de texto.
-- **Persistência Automática**: Suas notas são salvas automaticamente localmente.
+- **Persistência Automática**: Suas notas são salvas automaticamente em arquivo no seu computador (`%APPDATA%/GlassNote/data.json`).
 - **Controles Nativos**: Minimize e feche a janela com controles integrados ao design.
 - **Atalhos de Teclado**: Use `Enter` para salvar edições e `Esc` para cancelar.
 
